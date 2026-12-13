@@ -117,6 +117,7 @@ mark{background:color-mix(in srgb,var(--warn) 30%,transparent);color:inherit;pad
 <section class="pan">
 <h2>4 · Safety checks</h2>
 <label class="chk"><input type="checkbox" id="cLiver"> Liver failure</label>
+<label class="chk"><input type="checkbox" id="cFrail"> Geriatric / frail patient — taper in 1.25 mg/h steps (otherwise 2.5 mg/h)</label>
 <label class="chk" id="esmoRow"><input type="checkbox" id="cEsmo"> Esmolol (beta-blocker) already running — dissection only</label>
 <label class="chk" id="mgRow"><input type="checkbox" id="cMg"> MgSO₄ given — pre-eclampsia / eclampsia only</label>
 <label class="chk"><input type="checkbox" id="cMon"> Continuous haemodynamic monitoring in place (ICU / HDU / resus bay)</label>
@@ -133,6 +134,18 @@ mark{background:color-mix(in srgb,var(--warn) 30%,transparent);color:inherit;pad
 .run input{background:#111;color:#eeeae4;border-color:#4a443e}
 .run button{background:#111;color:#eeeae4;border-color:#eeeae4}
 .run button.pri{background:var(--acc);border-color:var(--acc)}
+.run select{background:#111;color:#eeeae4;border-color:#4a443e}
+.al{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px}
+@media(max-width:760px){.al{grid-template-columns:minmax(0,1fr)}}
+.al .big{font-size:26px;font-weight:700;line-height:1.15;margin-top:8px}
+.al .chk{color:#eeeae4;border:0;padding:4px 0}
+.al .sub{font-size:14px;color:#b9b3aa;margin-top:4px}
+.al .warnTxt{font-size:14px;color:#f0b54a;margin-top:8px}
+#alarmBar{position:fixed;left:0;right:0;bottom:0;z-index:50;background:#c8371e;color:#fff;padding:14px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;box-shadow:0 -4px 20px rgba(0,0,0,.4);animation:pulse 1s infinite alternate}
+#alarmBar[hidden]{display:none}
+#alarmBar b{font-size:18px}
+#alarmBar button{background:#fff;color:#c8371e;border-color:#fff;font-weight:700}
+@keyframes pulse{from{background:#c8371e}to{background:#8f2110}}
 .top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px;align-items:stretch}
 @media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
 .now .rate{font-size:clamp(48px,8vw,76px);font-weight:700;line-height:1}
@@ -177,6 +190,26 @@ mark{background:color-mix(in srgb,var(--warn) 30%,transparent);color:inherit;pad
 </div>
 </div>
 </div>
+<div class="pan al-wrap" style="margin-top:16px">
+<h2>Alarms</h2>
+<div class="al">
+<div>
+<label class="chk"><input type="checkbox" id="cA15" checked> Alarm every 15 min while the infusion runs (BP check)</label>
+<div class="big" id="a15Txt">–</div>
+<div class="sub">Counts from the last logged reading. Logging a reading resets it.</div>
+<div class="acts"><button id="testB">Test sound</button></div>
+</div>
+<div>
+<label for="oralMode">Oral antihypertensive (to prevent rebound) — alarm at 2 h</label>
+<select id="oralMode"><option value="goal">2 h after BP first reaches target</option><option value="start">2 h after infusion start</option></select>
+<div class="big" id="oralTxt">–</div>
+<div class="sub" id="oralSub"></div>
+<div class="warnTxt" id="oralWarn"></div>
+<div class="acts"><button id="oralNowB">Start 2-h timer now</button><button class="pri" id="oralGivenB">Oral given</button></div>
+</div>
+</div>
+<p class="note" style="color:#8d867c">Alarms ring only while this page or app is open. Keep the screen on (the app tries to keep it awake during the infusion).</p>
+</div>
 <div class="pan" style="margin-top:16px">
 <h2>Titration chart</h2>
 <svg id="chart" width="100%" height="360" role="img" aria-label="Blood pressure and infusion rate over time"></svg>
@@ -189,6 +222,7 @@ mark{background:color-mix(in srgb,var(--warn) 30%,transparent);color:inherit;pad
 </div>
 </div></section>
 
+<div id="alarmBar" hidden role="alert"><div><b id="alarmMsg"></b><div id="alarmSub" style="font-size:14px"></div></div><button id="alarmOk">Dismiss</button></div>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -248,7 +282,7 @@ const IND={
   pts:['Nicardipine is NOT listed for pulmonary oedema in this guideline.','First-line: nitroprusside or nitroglycerin with a loop diuretic. Alternative: urapidil.','Add IV beta-blocker if tachycardia or ischaemia drives the event.'],alt:''}
 };
 
-const S={ind:'malig',phase:'pre',rate:0,start:null,last:null,log:[],pend:null};
+const S={ind:'malig',phase:'pre',rate:0,start:null,last:null,log:[],pend:null,goalAt:null,oralMan:null,oralAt:null,oralFired:false,a15At:null};
 $('ind').innerHTML=Object.entries(IND).map(([k,v])=>`<option value="${k}">${v.n}${v.nic==='no'?' — not a nicardipine indication':''}</option>`).join('');
 
 const num=id=>{const v=parseFloat($(id).value);return isFinite(v)?v:null};
@@ -325,8 +359,12 @@ function assess(r){
   return{c:'stop',h:'Too low at 3 mg/h: pause the infusion',p:`${w}. Pause and reassess; effect lasts 30–40 min. (Clinical judgement — not specified in the guideline.)`+ex,to:0,act:'Paused (overshoot)'};
  }
  if(s==='goal'){
-  if(S.rate>3)return{c:'goal',h:`At goal: reduce to 3 mg/h = ${mlh(3)} mL/h`,p:w+'. Guideline: once at goal, reduce to 3 mg/h maintenance. Keep monitoring.'+ex,to:3,act:'At goal → 3 mg/h'};
-  return{c:'goal',h:`At goal: maintain ${fmt(S.rate)} mg/h`,p:w+'.'+ex,act:'Maintain'};
+  if(S.rate>3){
+   const stp=$('cFrail').checked?1.25:2.5,to=Math.max(3,S.rate-stp);
+   if(mins<15)return{c:'goal',h:`At goal — next taper step in ${Math.ceil(15-mins)} min`,p:`${w}. Taper protocol: −${fmt(stp)} mg/h every ≥15 min down to 3 mg/h maintenance.`+ex,act:'At goal — wait to taper',st:'goal'};
+   return{c:'goal',h:`At goal: taper to ${fmt(to)} mg/h = ${mlh(to)} mL/h`,p:`${w}. Taper protocol: −${fmt(stp)} mg/h${stp===1.25?' (geriatric/frail)':''} every ≥15 min until maintenance 3 mg/h. If BP rises above target, titrate up again.`+ex,to,act:`Taper ↓ ${fmt(to)} mg/h`,st:'goal'};
+  }
+  return{c:'goal',h:`At goal: maintain ${fmt(S.rate)} mg/h`,p:w+'. Maintenance dose reached.'+ex,act:'Maintain',st:'goal'};
  }
  if(mins<15){const left=Math.ceil(15-mins);return{c:'',h:`Above target — wait ${left} min before stepping up`,p:`${w}. Onset is 5–15 min; earliest step 15 min after the last change.`+ex,act:'Wait'}}
  if(S.rate>=15){const alt=I.alt||'';return{c:'stop',h:'Max 15 mg/h reached and not at goal',p:`${w}. Add or switch agent for this syndrome. ${alt}`+ex,act:'Max dose — escalate'}}
@@ -381,7 +419,7 @@ function drawChart(){
  let g='';
  /* grid + y labels */
  for(let v=lo;v<=hi;v+=20)g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2e2a26"/><text x="${pl-6}" y="${Y(v)+4}" fill="#8d867c" font-size="12" text-anchor="end">${v}</text>`;
- g+=`<text x="${pl-6}" y="${pt-2}" fill="#8d867c" font-size="12" text-anchor="end">mmHg</text>`;
+ g+=`<text x="${pl+4}" y="${pt-8}" fill="#8d867c" font-size="12">mmHg</text>`;
  /* x ticks every 15 min */
  const span=(t1-t0)/6e4,step=span>180?60:span>90?30:15;
  for(let m=0;m<=span;m+=step){const x=X(t0+m*6e4);g+=`<line x1="${x}" x2="${x}" y1="${pt}" y2="${rt+rH}" stroke="#2e2a26"/><text x="${x}" y="${rt+rH+16}" fill="#8d867c" font-size="12" text-anchor="middle">${m===0?hhmm(t0):'+'+m+'′'}</text>`}
@@ -406,6 +444,7 @@ function drawChart(){
  const xe=X(S.rate>0?Math.max(Date.now(),last):last);d+=` L${xe},${R(prev)}`;
  g+=`<path d="${d} L${xe},${R(0)} Z" fill="rgba(255,122,95,.22)"/><path d="${d}" fill="none" stroke="#ff7a5f" stroke-width="2"/>`;
  g+=`<text x="${xe+8}" y="${R(prev)+4}" fill="#ff7a5f" font-size="13" font-weight="700">${fmt(prev)} mg/h</text>`;
+ [[S.oralAt,'Oral given','#6fcf8f'],[S.oralAt?null:oralDue(),'Oral due','#f0b54a']].forEach(([t,l,c])=>{if(!t||t<t0||t>t1)return;const x=X(t);g+=`<line x1="${x}" x2="${x}" y1="${pt}" y2="${rt+rH}" stroke="${c}" stroke-width="2" stroke-dasharray="3 4"/><text x="${x+4}" y="${pt+12}" fill="${c}" font-size="12" font-weight="700">${l}</text>`});
  E.forEach((e,i)=>{if(i&&e.rate!==E[i-1].rate)g+=`<circle cx="${X(e.t)}" cy="${R(e.rate)}" r="3.5" fill="#ff7a5f"><title>${hhmm(e.t)} · ${e.act}</title></circle>`});
  sv.setAttribute('viewBox',`0 0 ${W} ${H}`);
  sv.innerHTML=g;
@@ -429,12 +468,14 @@ $('addB').addEventListener('click',()=>{
  if(!r.s||!r.d){if(!S.log.length&&b)r={s:b.s,d:b.d,h:b.h};else{showRec({c:'',h:'Enter SBP and DBP.'});return}}
  const R=assess(r);
  S.pend={r,R};
+ if(R.st==='goal'&&!S.goalAt&&S.start)S.goalAt=Date.now();
+ stopAlarm('a15');
  showRec(R);
  if(R.to===undefined)logIt(r,R.act||'–',S.rate);
 });
 
 function logIt(r,act,rate){
- S.log.push({t:Date.now(),s:r.s,d:r.d,h:r.h,rate,act,prev:{rate:S.rate,last:S.last,start:S.start}});
+ S.log.push({t:Date.now(),s:r.s,d:r.d,h:r.h,rate,act,prev:{rate:S.rate,last:S.last,start:S.start,goalAt:S.goalAt}});
  ['rS','rD','rH'].forEach(i=>$(i).value='');
  drawLog();
 }
@@ -442,7 +483,7 @@ function logIt(r,act,rate){
 $('applyB').addEventListener('click',()=>{
  if(!S.pend||S.pend.R.to===undefined)return;
  const{r,R}=S.pend,now=Date.now();
- const prev={rate:S.rate,last:S.last,start:S.start};
+ const prev={rate:S.rate,last:S.last,start:S.start,goalAt:S.goalAt};
  S.rate=R.to;S.last=now;if(!S.start&&R.to>0)S.start=now;
  S.log.push({t:now,s:r.s,d:r.d,h:r.h,rate:S.rate,act:R.act,prev});
  ['rS','rD','rH'].forEach(i=>$(i).value='');
@@ -453,13 +494,13 @@ $('applyB').addEventListener('click',()=>{
 
 $('undoB').addEventListener('click',()=>{
  const e=S.log.pop();if(!e)return;
- S.rate=e.prev.rate;S.last=e.prev.last;S.start=e.prev.start;S.pend=null;$('applyB').disabled=true;
+ S.rate=e.prev.rate;S.last=e.prev.last;S.start=e.prev.start;if('goalAt' in e.prev)S.goalAt=e.prev.goalAt;S.pend=null;$('applyB').disabled=true;
  drawLog();drawNow();
 });
 
 $('copyB').addEventListener('click',async()=>{
  const b=base(),c=conc();
- const lines=[`NICAR titration tools — ${IND[S.ind].n}`,b?`Baseline ${b.s}/${b.d} (MAP ${r1(MAP(b.s,b.d))})${b.h?`, HR ${b.h}`:''}`:'',c?`Concentration ${fmt(c)} mg/mL`:'',...S.log.map(e=>`${hhmm(e.t)}  ${e.s}/${e.d}  MAP ${r1(MAP(e.s,e.d))}  HR ${e.h??'-'}  ${fmt(e.rate)} mg/h (${mlh(e.rate)} mL/h)  ${e.act}`)].filter(Boolean).join('\n');
+ const lines=[`NICAR titration tools — ${IND[S.ind].n}`,b?`Baseline ${b.s}/${b.d} (MAP ${r1(MAP(b.s,b.d))})${b.h?`, HR ${b.h}`:''}`:'',c?`Concentration ${fmt(c)} mg/mL`:'',...S.log.map(e=>`${hhmm(e.t)}  ${e.s}/${e.d}  MAP ${r1(MAP(e.s,e.d))}  HR ${e.h??'-'}  ${fmt(e.rate)} mg/h (${mlh(e.rate)} mL/h)  ${e.act}`),S.oralAt?`Oral antihypertensive given ${hhmm(S.oralAt)}`:''].filter(Boolean).join('\n');
  try{await navigator.clipboard.writeText(lines);$('copyB').textContent='Copied'}catch(_){$('copyB').textContent='Copy blocked'}
  setTimeout(()=>$('copyB').textContent='Copy log',1500);
 });
@@ -467,12 +508,76 @@ $('copyB').addEventListener('click',async()=>{
 const resetPanel=$('resetB');
 resetPanel.addEventListener('click',()=>{
  if(resetPanel.dataset.arm!=='1'){resetPanel.dataset.arm='1';resetPanel.textContent='Tap again to clear';setTimeout(()=>{resetPanel.dataset.arm='';resetPanel.textContent='New patient'},3000);return}
- Object.assign(S,{rate:0,start:null,last:null,log:[],pend:null});
+ Object.assign(S,{rate:0,start:null,last:null,log:[],pend:null,goalAt:null,oralMan:null,oralAt:null,oralFired:false,a15At:null});stopAlarm();$('cA15').checked=true;
  document.querySelectorAll('input').forEach(i=>{if(i.type==='checkbox')i.checked=false;else if(i.id!=='mg'&&i.id!=='ml')i.value=''});
  resetPanel.dataset.arm='';resetPanel.textContent='New patient';
  all();showRec({c:'',h:'Enter baseline BP, then log the first reading.'});drawLog();drawNow();
 });
 
+
+/* ---------- Alarms: 15-min BP check + 2-h oral antihypertensive ---------- */
+let AC=null;
+function unlockAudio(){try{if(!AC){const C=window.AudioContext||window.webkitAudioContext;if(C)AC=new C()}if(AC&&AC.state==='suspended')AC.resume()}catch(_){}}
+document.addEventListener('pointerdown',unlockAudio);document.addEventListener('keydown',unlockAudio);
+function beep(){
+ try{if(!AC)return;const t=AC.currentTime;
+  [0,.32,.64].forEach(d=>{const o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=880;
+   g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.25,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.24);
+   o.connect(g).connect(AC.destination);o.start(t+d);o.stop(t+d+.26)})}catch(_){}
+ try{navigator.vibrate&&navigator.vibrate([300,150,300,150,300])}catch(_){}
+}
+const AL={};let ring=null;
+function showAlarm(){
+ const ks=Object.keys(AL);
+ if(!ks.length){$('alarmBar').hidden=true;if(ring){clearInterval(ring);ring=null}return}
+ $('alarmMsg').textContent=ks.map(k=>AL[k].m).join(' · ');
+ $('alarmSub').textContent=ks.map(k=>AL[k].s).filter(Boolean).join(' ');
+ $('alarmBar').hidden=false;
+ if(!ring){beep();ring=setInterval(beep,5000)}
+}
+function fire(k,m,s){AL[k]={m,s};showAlarm()}
+function stopAlarm(k){if(k)delete AL[k];else Object.keys(AL).forEach(x=>delete AL[x]);showAlarm()}
+const isStroke=()=>S.ind==='aisN'||S.ind==='aisR';
+function oralDue(){
+ if(S.oralMan)return S.oralMan+2*36e5;
+ if(isStroke())return null;
+ const a=$('oralMode').value==='start'?S.start:S.goalAt;
+ return a?a+2*36e5:null;
+}
+const dur=ms=>{const s=Math.max(0,Math.round(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
+function alarmTick(){
+ const now=Date.now();
+ /* 15-min */
+ if(!$('cA15').checked||!S.start){$('a15Txt').textContent=$('cA15').checked?'Starts with the infusion':'Off';stopAlarm('a15')}
+ else{
+  const lastR=S.log.length?S.log[S.log.length-1].t:S.start;
+  const base15=Math.max(lastR,S.a15At||0),left=base15+15*6e4-now;
+  if(left<=0){S.a15At=now;fire('a15','15 min — check BP and log a reading',`Infusion ${fmt(S.rate)} mg/h = ${mlh(S.rate)} mL/h.`)}
+  $('a15Txt').textContent=`Next BP check in ${dur(Math.max(0,left))}`;
+ }
+ /* oral */
+ const due=oralDue();
+ $('oralWarn').textContent=isStroke()?'Ischaemic stroke: guideline starts/restarts oral antihypertensives at ≥ 72 h if neurologically stable and BP ≥ 140/90 — automatic 2-h timer is off. Use "Start 2-h timer now" only if you decide otherwise.':'';
+ if(S.oralAt){$('oralTxt').textContent=`Oral given ${hhmm(S.oralAt)}`;$('oralSub').textContent='Continue tapering to 3 mg/h maintenance, then stop as the oral agent takes effect.';stopAlarm('oral')}
+ else if(!due){$('oralTxt').textContent='Not scheduled yet';$('oralSub').textContent=S.oralMan||isStroke()?'':($('oralMode').value==='start'?'Timer starts when the infusion starts.':'Timer starts the first time BP reaches target.')}
+ else{
+  const left=due-now;
+  $('oralTxt').textContent=left>0?`Oral due ${hhmm(due)} · in ${dur(left)}`:`Oral due since ${hhmm(due)}`;
+  $('oralSub').textContent=S.oralMan?`Manual timer started ${hhmm(S.oralMan)}.`:`Anchor: ${$('oralMode').value==='start'?'infusion start '+hhmm(S.start):'BP first at target '+hhmm(S.goalAt)}.`;
+  if(left<=0&&!S.oralFired){S.oralFired=true;fire('oral','2 h — start oral antihypertensive (anti-rebound)','Then press "Oral given".')}
+ }
+}
+$('alarmOk').addEventListener('click',()=>stopAlarm());
+$('testB').addEventListener('click',()=>{unlockAudio();setTimeout(beep,50)});
+$('cA15').addEventListener('change',()=>{S.a15At=null;alarmTick()});
+$('oralMode').addEventListener('change',()=>{S.oralFired=false;alarmTick();drawChart()});
+$('oralNowB').addEventListener('click',()=>{S.oralMan=Date.now();S.oralFired=false;alarmTick();drawChart()});
+$('oralGivenB').addEventListener('click',()=>{S.oralAt=Date.now();stopAlarm('oral');alarmTick();drawChart()});
+/* keep screen awake while infusion runs */
+let wl=null;
+async function wake(){try{if(S.start&&!wl&&navigator.wakeLock&&document.visibilityState==='visible'){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(_){wl=null}}
+document.addEventListener('visibilitychange',wake);
+const alarmTimer=setInterval(()=>{alarmTick();wake()},1000);
 function all(){triage();target();pump();safety();drawNow()}
 ['cPreg','cBp','cHmod','cSpike'].forEach(i=>$(i).addEventListener('change',triage));
 $('ind').addEventListener('change',e=>{S.ind=e.target.value;target();safety();drawChart()});

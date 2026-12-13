@@ -6,11 +6,11 @@ Isi folder (semua file di satu tingkat, JANGAN dibuat subfolder):
   icon-192.png, icon-512.png, icon-maskable-512.png, apple-touch-icon.png
 
 1. UNGGAH KE GITHUB PAGES
-  a. github.com -> New repository -> nama: nicardipine -> Public -> Create.
+  a. github.com -> New repository -> nama: NICAR-titration-tool -> Public -> Create.
   b. Add file -> Upload files -> seret SEMUA file di atas sekaligus -> Commit changes.
   c. Settings -> Pages -> Source: Deploy from a branch -> Branch: main, folder: / (root) -> Save.
   d. Tunggu 1-2 menit. Alamat aplikasi:
-       https://bruceedbert10.github.io/nicardipine/
+       https://bruceedbert10.github.io/NICAR-titration-tool/
 
 2. PASANG SEBAGAI APLIKASI (harus dari alamat https di atas)
   Windows - Edge   : ... -> Aplikasi -> Instal situs ini sebagai aplikasi
@@ -25,7 +25,7 @@ Isi folder (semua file di satu tingkat, JANGAN dibuat subfolder):
 
 3. CARA MEMPERBARUI
   a. Ganti index.html (dan file lain yang berubah) di repo -> Commit.
-  b. Buka sw.js, naikkan versi cache: nicardipine-v2 -> nicardipine-v3 -> Commit.
+  b. Buka sw.js, naikkan versi cache: nicardipine-v4 -> nicardipine-v5 -> Commit.
   c. Buka aplikasi 1-2 kali saat online; versi baru akan termuat.
      Bila belum berubah: tekan Ctrl+Shift+R di browser.
 
