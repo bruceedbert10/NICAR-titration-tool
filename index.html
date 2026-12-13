@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NICAR titration tools</title>
+<meta name="claude:search" content="A bedside nicardipine infusion titration tool for hypertensive emergencies in the emergency department. The user picks the emergency syndrome, enters baseline blood pressure and pump concentration, then logs readings and gets the next titration step with mg/h and mL/h. Stone and black clinical layout with a brick-red accent, like a printed ward protocol card with a running log.">
+
+
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#111111">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="NICAR">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#111,#eeeae4);--mut:light-dark(#5c5852,#a39d94);--pan:light-dark(#fff,#211e1b);--ln:light-dark(#cfcac2,#3a3531);--acc:#c8371e;--ok:light-dark(#1d6b3a,#6fcf8f);--warn:light-dark(#8a5a00,#f0b54a);--soft:light-dark(#f4f1ec,#2a2622)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:700;line-height:1.05;margin:0}h2{font-size:20px;margin-bottom:12px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.pan{background:var(--pan);border:1px solid var(--ln);border-radius:6px;padding:18px}
+label{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
+input,select,button{font:inherit;font-size:16px;min-height:44px}
+input,select{width:100%;padding:8px 10px;border:1px solid var(--ln);border-radius:4px;background:var(--pan);color:var(--ink)}
+button{cursor:pointer;border:1px solid var(--ink);background:var(--pan);color:var(--ink);border-radius:4px;padding:8px 14px;font-weight:500}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.4;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:#111;color:#eeeae4;padding:22px 0 18px}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{margin:8px 0 0;color:#b9b3aa;font-size:15px;max-width:70ch}
+.dose{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:14px;font-size:15px}
+.dose b{color:#ff7a5f}
+</style>
+<header><div class="wrap">
+<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between"><h1>NICAR titration tools</h1><button id="instB" hidden style="background:#c8371e;border-color:#c8371e;color:#fff">Pasang aplikasi</button></div>
+<p>Built on the Hypertensive Crisis Management guideline (ESC 2024 / PNPK 2026). Bedside aid only; the treating clinician decides.</p>
+<div class="dose"><span><b>Start</b> 5 mg/h</span><span><b>Step</b> +2.5 mg/h every 15–30 min</span><span><b>Max</b> 15 mg/h</span><span><b>At goal</b> reduce to 3 mg/h</span><span><b>Onset</b> 5–15 min · <b>Offset</b> 30–40 min</span></div>
+</div></header>
+
+<style>
+main{padding:18px 0 40px;display:grid;gap:16px}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:860px){.g2{grid-template-columns:minmax(0,1fr)}}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--ln);cursor:pointer;color:var(--ink);font-size:15px;margin:0}
+.chk:first-of-type{border-top:0}
+.chk input{width:22px;height:22px;min-height:0;flex:none;margin-top:1px;accent-color:var(--acc)}
+.verdict{margin-top:12px;padding:12px;border-radius:4px;font-weight:500;background:var(--soft)}
+.bad{border-left:5px solid var(--acc)}.good{border-left:5px solid var(--ok)}.amb{border-left:5px solid var(--warn)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+.tgt{margin-top:12px;background:var(--soft);border-radius:4px;padding:12px}
+.tgt .big{font-size:24px;font-weight:700;line-height:1.15}
+.tgt ul{margin:8px 0 0;padding-left:18px;font-size:15px}
+.tgt li{margin:3px 0}
+.tgt .alt{font-size:14px;color:var(--mut);margin-top:8px}
+.calc{font-size:15px;margin-top:10px;color:var(--mut)}.calc b{color:var(--ink)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--ln);text-align:left;vertical-align:top}
+th{font-weight:500;color:var(--mut);font-size:14px}
+td.n{font-variant-numeric:tabular-nums}
+.cur td{background:color-mix(in srgb,var(--acc) 12%,transparent);font-weight:700}
+.note{font-size:13px;color:var(--mut);margin-top:8px}
+mark{background:color-mix(in srgb,var(--warn) 30%,transparent);color:inherit;padding:0 2px}
+</style>
+<main class="wrap">
+
+<div class="g2">
+<section class="pan">
+<h2>1 · Is this an emergency?</h2>
+<label class="chk"><input type="checkbox" id="cPreg"> Patient is pregnant / postpartum (lower threshold)</label>
+<label class="chk"><input type="checkbox" id="cBp"> <span id="bpTxt">BP ≥ 180/110 mmHg</span></label>
+<label class="chk"><input type="checkbox" id="cHmod"> Acute HMOD present (dissection, ACS, pulmonary oedema, eclampsia, stroke/ICH, AKI, malignant HTN / encephalopathy)</label>
+<label class="chk"><input type="checkbox" id="cSpike"> Situational spike excluded — pain, chest discomfort or distress treated and BP still raised</label>
+<div id="triage" class="verdict"></div>
+<p class="note">Work-up for all: fundoscopy, 12-lead ECG, Hb/platelets/fibrinogen/LDH/haptoglobin, creatinine/eGFR/electrolytes, urine ACR + microscopy, pregnancy test (women of childbearing age).</p>
+</section>
+
+<section class="pan">
+<h2>2 · Syndrome and baseline</h2>
+<label for="ind">Emergency syndrome</label>
+<select id="ind"></select>
+<div id="phaseBox" style="margin-top:10px" hidden><label for="phase">Phase</label>
+<select id="phase"><option value="pre">Before thrombolysis / thrombectomy</option><option value="post">During and 24 h after reperfusion</option></select></div>
+<div class="row" style="margin-top:12px">
+<div><label for="bS">Baseline SBP</label><input id="bS" type="number" inputmode="numeric" min="40" max="320" placeholder="mmHg"></div>
+<div><label for="bD">Baseline DBP</label><input id="bD" type="number" inputmode="numeric" min="20" max="220" placeholder="mmHg"></div>
+<div><label for="bH">Baseline HR</label><input id="bH" type="number" inputmode="numeric" min="20" max="250" placeholder="bpm"></div>
+</div>
+<div id="tgt" class="tgt"></div>
+<div id="pre"></div>
+</section>
+</div>
+
+<div class="g2">
+<section class="pan">
+<h2>3 · Pump setup</h2>
+<div class="row">
+<div><label for="mg">Nicardipine in bag/syringe (mg)</label><input id="mg" type="number" inputmode="decimal" value="10" min="1"></div>
+<div><label for="ml">Total volume (mL)</label><input id="ml" type="number" inputmode="decimal" value="50" min="1"></div>
+</div>
+<p class="note">Concentration is set by your pharmacy protocol — the guideline gives mg/h only. Check the ampoule strength before diluting.</p>
+<div id="conc" class="calc"></div>
+<div class="scroll" style="margin-top:8px"><table id="rt"></table></div>
+</section>
+
+<section class="pan">
+<h2>4 · Safety checks</h2>
+<label class="chk"><input type="checkbox" id="cLiver"> Liver failure</label>
+<label class="chk" id="esmoRow"><input type="checkbox" id="cEsmo"> Esmolol (beta-blocker) already running — dissection only</label>
+<label class="chk" id="mgRow"><input type="checkbox" id="cMg"> MgSO₄ given — pre-eclampsia / eclampsia only</label>
+<label class="chk"><input type="checkbox" id="cMon"> Continuous haemodynamic monitoring in place (ICU / HDU / resus bay)</label>
+<div style="margin-top:10px"><label for="floor">Your own lower SBP limit (optional, local protocol)</label><input id="floor" type="number" inputmode="numeric" placeholder="e.g. leave blank"></div>
+<div id="safe"></div>
+</section>
+</div>
+</main>
+
+<style>
+.run{background:#111;color:#eeeae4;padding:22px 0}
+.run .pan{background:#1d1a17;border-color:#3a3531;color:#eeeae4}
+.run label{color:#b9b3aa}
+.run input{background:#111;color:#eeeae4;border-color:#4a443e}
+.run button{background:#111;color:#eeeae4;border-color:#eeeae4}
+.run button.pri{background:var(--acc);border-color:var(--acc)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px;align-items:stretch}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+.now .rate{font-size:clamp(48px,8vw,76px);font-weight:700;line-height:1}
+.now .ml{font-size:22px;color:#ff7a5f;font-weight:700;margin-top:4px}
+.clock{margin-top:14px;font-size:15px;color:#b9b3aa}
+.bar{position:relative;height:12px;background:#2e2a26;border-radius:6px;margin-top:6px;overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;background:#ff7a5f;width:0}
+.ticks{display:flex;justify-content:space-between;font-size:13px;color:#8d867c;margin-top:3px}
+.inp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:10px;align-items:end}
+@media(max-width:560px){.inp{grid-template-columns:repeat(3,minmax(0,1fr))}.inp button{grid-column:1/-1}}
+.rec{margin-top:14px;padding:14px;border-radius:4px;background:#111;border-left:6px solid #8d867c}
+.rec.up{border-color:#ff7a5f}.rec.goal{border-color:#6fcf8f}.rec.down{border-color:#f0b54a}.rec.stop{border-color:var(--acc)}
+.rec .h{font-size:22px;font-weight:700;line-height:1.2}
+.rec p{margin:6px 0 0;color:#cfc9c0;font-size:15px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.run table{color:#eeeae4}.run th{color:#8d867c}.run th,.run td{border-color:#3a3531}
+</style>
+<section class="run"><div class="wrap">
+<div class="top">
+<div class="pan now">
+<h2>Infusion now</h2>
+<div class="rate" id="rateNow">0 mg/h</div>
+<div class="ml" id="mlNow">0 mL/h</div>
+<div class="clock" id="clk">Not started</div>
+<div class="bar"><i id="barI"></i></div>
+<div class="ticks"><span>0</span><span>15 min — earliest step</span><span>30 min</span></div>
+</div>
+<div class="pan">
+<h2>5 · Log a reading</h2>
+<div class="inp">
+<div><label for="rS">SBP</label><input id="rS" type="number" inputmode="numeric"></div>
+<div><label for="rD">DBP</label><input id="rD" type="number" inputmode="numeric"></div>
+<div><label for="rH">HR</label><input id="rH" type="number" inputmode="numeric"></div>
+<button class="pri" id="addB">Assess</button>
+</div>
+<div id="rec" class="rec"><div class="h">Enter baseline BP, then log the first reading.</div><p>The baseline reading counts as the first reading if you leave these blank and press Assess.</p></div>
+<div class="acts">
+<button class="pri" id="applyB" disabled>Apply step</button>
+<button id="undoB" disabled>Undo last</button>
+<button id="copyB">Copy log</button>
+<button id="resetB">New patient</button>
+</div>
+</div>
+</div>
+<div class="pan" style="margin-top:16px">
+<h2>Titration chart</h2>
+<svg id="chart" width="100%" height="360" role="img" aria-label="Blood pressure and infusion rate over time"></svg>
+<p class="note" id="chartNote" style="color:#8d867c">Dashed yellow lines = targets for the selected syndrome. Bottom panel = infusion rate.</p>
+</div>
+<div class="pan" style="margin-top:16px">
+<h2>Titration log</h2>
+<div class="scroll"><table><thead><tr><th>Time</th><th>BP</th><th>MAP</th><th>Δ MAP</th><th>HR</th><th>Rate</th><th>Action</th></tr></thead><tbody id="logB"><tr><td colspan="7">No readings yet.</td></tr></tbody></table></div>
+<p class="note" style="color:#8d867c">Log stays on this screen only and is cleared on reload — copy it into the medical record.</p>
+</div>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const MAP=(s,d)=>(s+2*d)/3;
+const r1=x=>Math.round(x);
+const fmt=x=>(+x.toFixed(2)).toString();
+
+/* Syndromes and targets — section 4 of the guideline */
+const IND={
+ malig:{n:'Malignant HTN ± acute renal failure',nic:'first',
+  big:b=>b?`MAP ${r1(MAP(b.s,b.d)*.75)}–${r1(MAP(b.s,b.d)*.8)} mmHg`:'MAP ↓ 20–25%',
+  sub:'Over several hours. Baseline MAP lowered by 20–25%.',
+  pts:['First-line: labetalol or nicardipine.','PNPK: low-dose oral ACEi/ARB/BB may be started in hospital (renin activation from renal ischaemia).'],
+  alt:'Alternatives: nitroprusside, urapidil.',
+  st:(r,b)=>{const m=MAP(r.s,r.d),B=MAP(b.s,b.d);return m<B*.75?['below',`MAP fell ${r1((1-m/B)*100)}% — beyond the 25% limit`]:m<=B*.8?['goal','MAP down 20–25%']:['above',`MAP down ${r1((1-m/B)*100)}% — target 20–25%`]}},
+ enceph:{n:'Hypertensive encephalopathy',nic:'first',
+  big:b=>b?`MAP ${r1(MAP(b.s,b.d)*.75)}–${r1(MAP(b.s,b.d)*.8)} mmHg`:'MAP ↓ 20–25%',
+  sub:'Immediate. Baseline MAP lowered by 20–25%.',
+  pts:['First-line: labetalol or nicardipine.','Focal neuro deficit → rule out stroke first (urgent CT/MRI brain).'],
+  alt:'Alternative: nitroprusside.',
+  st:(r,b)=>IND.malig.st(r,b)},
+ diss:{n:'Acute aortic dissection',nic:'after',
+  big:()=>'SBP < 120 and HR < 60',
+  sub:'Immediate.',
+  pts:['Esmolol FIRST to blunt shear stress (dP/dt), then add the vasodilator.','Vasodilator options: nitroprusside, nitroglycerin or nicardipine.','CT angiography thorax/abdomen.'],
+  alt:'Alternatives: labetalol or metoprolol as the beta-blocker.',
+  st:r=>r.s<120?['goal','SBP < 120']:['above',`SBP ${r.s} — target < 120`]},
+ preg:{n:'Eclampsia / severe pre-eclampsia / HELLP',nic:'first',
+  big:()=>'SBP < 160 and DBP < 105',
+  sub:'Immediate. Emergency if ≥ 160/110 persisting ≥ 15 min (ESC 2024); ≥ 170/110 needs admission (PNPK 2026).',
+  pts:['Labetalol or nicardipine + MgSO₄.','Indonesia: IV labetalol has limited local availability → IV nicardipine.','Consider delivery. With pulmonary oedema: IV nitroglycerin (Class I C).','Watch for foetal bradycardia if labetalol is used.'],
+  alt:'',
+  st:r=>(r.s<160&&r.d<105)?['goal','SBP < 160 and DBP < 105']:['above',`${r.s}/${r.d} — target < 160/105`]},
+ ich:{n:'Acute intracerebral haemorrhage (< 6 h)',nic:'first',
+  big:b=>'SBP toward < 140'+(b?` · not below ${b.s-70} in hour 1`:''),
+  sub:'Achieved range in practice 140–160 (PNPK 140–170).',
+  pts:['Nicardipine or labetalol.','Class III (harm): do NOT drop SBP by > 70 mmHg from baseline within the first hour — risk of AKI and neurological deterioration.'],
+  alt:'PNPK alternative: diltiazem.',
+  st:(r,b,S)=>{const h1=S.start&&(Date.now()-S.start)<36e5;if(h1&&r.s<b.s-70)return['below',`SBP down ${b.s-r.s} mmHg within hour 1 — limit 70`];return r.s<140?['goal','SBP < 140']:['above',r.s<=160?`SBP ${r.s} — in the 140–160 achieved range, target < 140`:`SBP ${r.s} — target < 140`]}},
+ aisR:{n:'Acute ischaemic stroke — reperfusion',nic:'first',phase:1,
+  big:(b,S)=>S.phase==='pre'?'< 185/110 before lysis':'< 180/105 for 24 h',
+  sub:'Pre-thrombolysis < 185/110, then < 180/105 for 24 h. Thrombectomy: < 180/105 before and for 24 h.',
+  pts:['Labetalol or nicardipine.','Hold thrombolysis until BP is safely below threshold.'],
+  alt:'PNPK alternative: diltiazem.',
+  st:(r,b,S)=>{const[x,y]=S.phase==='pre'?[185,110]:[180,105];return(r.s<x&&r.d<y)?['goal',`< ${x}/${y}`]:['above',`${r.s}/${r.d} — target < ${x}/${y}`]}},
+ aisN:{n:'Acute ischaemic stroke — no reperfusion',nic:'gated',
+  big:b=>b?(b.s>220||b.d>120?`MAP ${r1(MAP(b.s,b.d)*.85)}–${r1(MAP(b.s,b.d)*.9)} mmHg`:'Do not lower BP'):'Treat only if > 220/120',
+  sub:'Only if BP > 220/120 (or comorbid dissection / ACS / HF): modest 10–15% drop (PNPK 15–20%) over hours to 24 h.',
+  pts:['Short-acting IV titration only. Drop applied here to MAP.','Start/restart oral antihypertensives at ≥ 72 h if neurologically stable and BP ≥ 140/90 (Class I B).'],
+  alt:'',
+  st:(r,b)=>{const m=MAP(r.s,r.d),B=MAP(b.s,b.d),p=r1((1-m/B)*100);return m<B*.8?['below',`MAP down ${p}% — beyond even PNPK 20%`]:m<B*.85?['goal',`MAP down ${p}% — past 15%, within PNPK 15–20%: do not go further`]:m<=B*.9?['goal',`MAP down ${p}%`]:['above',`MAP down ${p}% — target 10–15% over hours`]}},
+ acs:{n:'Acute coronary syndrome',nic:'no',
+  big:()=>'SBP < 140',sub:'Immediate.',
+  pts:['Nicardipine is NOT listed for ACS in this guideline.','First-line: nitroglycerin or labetalol. Alternative: urapidil.','Before nitrates: no sildenafil < 24 h or tadalafil < 48 h.'],alt:''},
+ apo:{n:'Acute cardiogenic pulmonary oedema',nic:'no',
+  big:()=>'SBP < 140',sub:'Immediate.',
+  pts:['Nicardipine is NOT listed for pulmonary oedema in this guideline.','First-line: nitroprusside or nitroglycerin with a loop diuretic. Alternative: urapidil.','Add IV beta-blocker if tachycardia or ischaemia drives the event.'],alt:''}
+};
+
+const S={ind:'malig',phase:'pre',rate:0,start:null,last:null,log:[],pend:null};
+$('ind').innerHTML=Object.entries(IND).map(([k,v])=>`<option value="${k}">${v.n}${v.nic==='no'?' — not a nicardipine indication':''}</option>`).join('');
+
+const num=id=>{const v=parseFloat($(id).value);return isFinite(v)?v:null};
+const base=()=>{const s=num('bS'),d=num('bD');return s&&d?{s,d,h:num('bH')}:null};
+const conc=()=>{const a=num('mg'),v=num('ml');return a&&v?a/v:null};
+const mlh=mg=>{const c=conc();return c?fmt(mg/c):'–'};
+
+function triage(){
+ const p=$('cPreg').checked;
+ $('bpTxt').textContent=p?'BP ≥ 160/110 mmHg persisting ≥ 15 min':'BP ≥ 180/110 mmHg';
+ const bp=$('cBp').checked,h=$('cHmod').checked,sp=$('cSpike').checked,t=$('triage');
+ if(!bp){t.className='verdict';t.textContent='Confirm the BP threshold first.';return}
+ if(!h){t.className='verdict amb';t.textContent='No acute HMOD → hypertensive URGENCY. No IV therapy, no admission: start/adjust oral agents, follow up in 24–48 h, avoid rapid drops.';return}
+ if(!sp){t.className='verdict amb';t.textContent='Treat pain or distress first — transient ED spikes do not need antihypertensives. Re-check BP.';return}
+ t.className='verdict bad';t.textContent='Hypertensive EMERGENCY → admit (ICU/HDU), controlled reduction with short-acting IV drugs under continuous monitoring.';
+}
+
+function target(){
+ const I=IND[S.ind],b=base();
+ $('phaseBox').hidden=!I.phase;
+ $('tgt').innerHTML=`<div class="big">${I.big(b,S)}</div><div style="font-size:15px;margin-top:4px">${I.sub}</div><ul>${I.pts.map(x=>`<li>${x}</li>`).join('')}</ul>${I.alt?`<div class="alt">${I.alt}</div>`:''}`;
+ $('pre').innerHTML=b?`<div class="calc">Baseline MAP <b>${r1(MAP(b.s,b.d))} mmHg</b></div>`:'';
+ $('esmoRow').hidden=S.ind!=='diss';$('mgRow').hidden=S.ind!=='preg';
+}
+
+function pump(){
+ const c=conc();
+ $('conc').innerHTML=c?`Concentration <b>${fmt(c)} mg/mL</b> (${fmt(c*1000)} µg/mL)`:'Enter mg and mL.';
+ const rows=[3,5,7.5,10,12.5,15];
+ $('rt').innerHTML=`<thead><tr><th>mg/h</th>${rows.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody><tr><td>mL/h</td>${rows.map(x=>`<td class="n">${mlh(x)}</td>`).join('')}</tr></tbody>`;
+}
+
+function safety(){
+ const w=[];
+ if($('cLiver').checked)w.push('<b>Liver failure:</b> nicardipine is cautioned / contraindicated — choose an alternative.');
+ if(S.ind==='diss'&&!$('cEsmo').checked)w.push('<b>Dissection:</b> start esmolol first (0.5–1 mg/kg bolus, then 50–300 µg/kg/min) before nicardipine.');
+ if(S.ind==='preg'&&!$('cMg').checked)w.push('<b>Pre-eclampsia:</b> MgSO₄ alongside the antihypertensive.');
+ if(!$('cMon').checked)w.push('Continuous haemodynamic monitoring is required for IV titration.');
+ if(IND[S.ind].nic==='no')w.push('<b>Not a nicardipine indication</b> for this syndrome in the guideline — use the first-line drugs listed.');
+ const b=base();if(S.ind==='aisN'&&b&&!(b.s>220||b.d>120))w.push('<b>Ischaemic stroke without reperfusion:</b> BP not above 220/120 — do not lower.');
+ $('safe').innerHTML=w.length?`<div class="verdict bad" style="font-weight:400">${w.join('<br>')}</div>`:'<div class="verdict good">No blocking issues.</div>';
+ return w;
+}
+
+function blockers(){
+ const I=IND[S.ind],b=base(),x=[];
+ if(I.nic==='no')x.push('Nicardipine is not first-line for this syndrome.');
+ if($('cLiver').checked)x.push('Liver failure — nicardipine cautioned/contraindicated.');
+ if(S.ind==='diss'&&!$('cEsmo').checked)x.push('Esmolol must be running before a vasodilator.');
+ if(S.ind==='aisN'&&b&&!(b.s>220||b.d>120))x.push('BP not above 220/120 — no lowering indicated.');
+ return x;
+}
+
+function assess(r){
+ const b=base(),I=IND[S.ind];
+ if(!b)return{c:'',h:'Enter baseline SBP and DBP first.',p:''};
+ const bl=blockers();
+ if(bl.length&&S.rate===0)return{c:'stop',h:'Do not start nicardipine',p:bl.join(' ')};
+ const[st,why]=I.st(r,b,S);
+ const fl=num('floor');
+ let s=st,w=why;if(fl&&r.s<fl){s='below';w=`SBP below your local limit (${fl})`}
+ const extra=[];
+ if(S.ind==='diss'&&r.h&&r.h>=60)extra.push(`HR ${r.h} — target < 60: titrate the beta-blocker, not nicardipine.`);
+ if(b.h&&r.h&&r.h-b.h>=20)extra.push(`HR up ${r.h-b.h} bpm from baseline — reflex tachycardia is a known nicardipine effect.`);
+ if(bl.length)extra.push(bl.join(' '));
+ const ex=extra.length?' '+extra.join(' '):'';
+ const mins=S.last?(Date.now()-S.last)/6e4:Infinity;
+ if(S.rate===0){
+  if(s==='above')return{c:'up',h:`Start 5 mg/h = ${mlh(5)} mL/h`,p:w+'.'+ex,to:5,act:'Start 5 mg/h'};
+  return{c:'goal',h:'At or below target — no infusion needed',p:w+'.'+ex};
+ }
+ if(s==='below'){
+  if(S.rate>3)return{c:'down',h:`Too low: reduce to 3 mg/h = ${mlh(3)} mL/h`,p:`${w}. Precipitous drops cause cerebral, coronary or renal ischaemia. Effect wears off over 30–40 min; reassess in 15 min, stop if still falling. (Step-down size is clinical judgement — not specified in the guideline.)`+ex,to:3,act:'Reduce to 3 mg/h (overshoot)'};
+  return{c:'stop',h:'Too low at 3 mg/h: pause the infusion',p:`${w}. Pause and reassess; effect lasts 30–40 min. (Clinical judgement — not specified in the guideline.)`+ex,to:0,act:'Paused (overshoot)'};
+ }
+ if(s==='goal'){
+  if(S.rate>3)return{c:'goal',h:`At goal: reduce to 3 mg/h = ${mlh(3)} mL/h`,p:w+'. Guideline: once at goal, reduce to 3 mg/h maintenance. Keep monitoring.'+ex,to:3,act:'At goal → 3 mg/h'};
+  return{c:'goal',h:`At goal: maintain ${fmt(S.rate)} mg/h`,p:w+'.'+ex,act:'Maintain'};
+ }
+ if(mins<15){const left=Math.ceil(15-mins);return{c:'',h:`Above target — wait ${left} min before stepping up`,p:`${w}. Onset is 5–15 min; earliest step 15 min after the last change.`+ex,act:'Wait'}}
+ if(S.rate>=15){const alt=I.alt||'';return{c:'stop',h:'Max 15 mg/h reached and not at goal',p:`${w}. Add or switch agent for this syndrome. ${alt}`+ex,act:'Max dose — escalate'}}
+ const to=Math.min(S.rate+2.5,15);
+ return{c:'up',h:`Increase to ${fmt(to)} mg/h = ${mlh(to)} mL/h`,p:`${w}. Step +2.5 mg/h (${Math.round(mins)} min since last change).`+ex,to,act:`↑ ${fmt(to)} mg/h`};
+}
+
+function showRec(R){
+ $('rec').className='rec '+(R.c||'');
+ $('rec').innerHTML=`<div class="h">${R.h}</div>${R.p?`<p>${R.p}</p>`:''}`;
+ $('applyB').disabled=R.to===undefined;
+ $('applyB').textContent=R.to===undefined?'Apply step':(R.to===0?'Pause infusion':`Set ${fmt(R.to)} mg/h`);
+}
+
+const hhmm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+function drawLog(){
+ const b=base(),B=b?MAP(b.s,b.d):null;
+ $('logB').innerHTML=S.log.length?S.log.slice().reverse().map((e,i)=>{const m=MAP(e.s,e.d);return`<tr class="${i===0?'cur':''}"><td class="n">${hhmm(e.t)}</td><td class="n">${e.s}/${e.d}</td><td class="n">${r1(m)}</td><td class="n">${B?(r1((m/B-1)*100))+'%':'–'}</td><td class="n">${e.h??'–'}</td><td class="n">${fmt(e.rate)} mg/h</td><td>${e.act}</td></tr>`}).join(''):'<tr><td colspan="7">No readings yet.</td></tr>';
+ $('undoB').disabled=!S.log.length;
+ drawChart();
+}
+
+function tLines(b){
+ if(!b)return[];const B=MAP(b.s,b.d),L=[];
+ const add=(v,l)=>L.push({v,l});
+ switch(S.ind){
+  case'malig':case'enceph':add(B*.8,'MAP −20%');add(B*.75,'MAP −25%');break;
+  case'diss':add(120,'SBP 120');break;
+  case'preg':add(160,'SBP 160');add(105,'DBP 105');break;
+  case'ich':add(140,'SBP 140');add(b.s-70,'Hour-1 floor');break;
+  case'aisR':if(S.phase==='pre'){add(185,'SBP 185');add(110,'DBP 110')}else{add(180,'SBP 180');add(105,'DBP 105')}break;
+  case'aisN':add(B*.9,'MAP −10%');add(B*.85,'MAP −15%');break;
+  default:add(140,'SBP 140');
+ }
+ const f=num('floor');if(f)add(f,'Local floor');
+ return L;
+}
+
+const svgNS='http://www.w3.org/2000/svg';
+function drawChart(){
+ const sv=$('chart'),W=sv.clientWidth||600,H=360;
+ const pl=44,pr=96,pt=22,bpH=212,gap=34,rH=70,rt=pt+bpH+gap;
+ const E=S.log,b=base(),T=tLines(b);
+ if(!E.length){sv.innerHTML=`<text x="${pl}" y="40" fill="#8d867c" font-size="15">The chart appears after the first reading.</text>`;return}
+ const t0=E[0].t,last=E[E.length-1].t;
+ const t1=Math.max(last,S.rate>0?Date.now():last,t0+30*6e4);
+ const X=t=>pl+(t-t0)/(t1-t0)*(W-pl-pr);
+ const vals=E.flatMap(e=>[e.s,e.d,MAP(e.s,e.d)]).concat(T.map(l=>l.v));
+ let lo=Math.floor((Math.min(...vals)-10)/20)*20,hi=Math.ceil((Math.max(...vals)+10)/20)*20;lo=Math.max(lo,0);
+ const Y=v=>pt+(hi-v)/(hi-lo)*bpH;
+ const R=v=>rt+rH-v/15*rH;
+ let g='';
+ /* grid + y labels */
+ for(let v=lo;v<=hi;v+=20)g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2e2a26"/><text x="${pl-6}" y="${Y(v)+4}" fill="#8d867c" font-size="12" text-anchor="end">${v}</text>`;
+ g+=`<text x="${pl-6}" y="${pt-2}" fill="#8d867c" font-size="12" text-anchor="end">mmHg</text>`;
+ /* x ticks every 15 min */
+ const span=(t1-t0)/6e4,step=span>180?60:span>90?30:15;
+ for(let m=0;m<=span;m+=step){const x=X(t0+m*6e4);g+=`<line x1="${x}" x2="${x}" y1="${pt}" y2="${rt+rH}" stroke="#2e2a26"/><text x="${x}" y="${rt+rH+16}" fill="#8d867c" font-size="12" text-anchor="middle">${m===0?hhmm(t0):'+'+m+'′'}</text>`}
+ /* target lines with labels spaced apart */
+ const used=[];
+ T.forEach(l=>{if(l.v<lo||l.v>hi)return;const y=Y(l.v);let ly=y+4;while(used.some(u=>Math.abs(u-ly)<14))ly+=14;used.push(ly);
+  g+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="#f0b54a" stroke-dasharray="6 5" stroke-width="1.5"/><text x="${W-pr+6}" y="${ly}" fill="#f0b54a" font-size="12">${l.l}</text>`});
+ /* series */
+ const ser=[['SBP',e=>e.s,'#ff7a5f'],['MAP',e=>MAP(e.s,e.d),'#6fcf8f'],['DBP',e=>e.d,'#eeeae4']];
+ ser.forEach(([n,f,c])=>{
+  const p=E.map(e=>`${X(e.t).toFixed(1)},${Y(f(e)).toFixed(1)}`).join(' ');
+  g+=`<polyline points="${p}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round"/>`;
+  g+=E.map(e=>`<circle cx="${X(e.t)}" cy="${Y(f(e))}" r="4" fill="${c}"><title>${hhmm(e.t)} · ${n} ${r1(f(e))}</title></circle>`).join('');
+  const le=E[E.length-1];let ly=Y(f(le))+4;while(used.some(u=>Math.abs(u-ly)<14))ly+=14;used.push(ly);
+  g+=`<text x="${X(le.t)+8}" y="${ly}" fill="${c}" font-size="13" font-weight="700">${n} ${r1(f(le))}</text>`;
+ });
+ /* rate panel: step line */
+ g+=`<text x="${pl-6}" y="${rt-6}" fill="#8d867c" font-size="12" text-anchor="end">mg/h</text>`;
+ [0,5,10,15].forEach(v=>g+=`<line x1="${pl}" x2="${W-pr}" y1="${R(v)}" y2="${R(v)}" stroke="#2e2a26"/><text x="${pl-6}" y="${R(v)+4}" fill="#8d867c" font-size="12" text-anchor="end">${v}</text>`);
+ let d=`M${X(t0)},${R(0)}`;let prev=0;
+ E.forEach(e=>{const x=X(e.t);d+=` L${x},${R(prev)} L${x},${R(e.rate)}`;prev=e.rate});
+ const xe=X(S.rate>0?Math.max(Date.now(),last):last);d+=` L${xe},${R(prev)}`;
+ g+=`<path d="${d} L${xe},${R(0)} Z" fill="rgba(255,122,95,.22)"/><path d="${d}" fill="none" stroke="#ff7a5f" stroke-width="2"/>`;
+ g+=`<text x="${xe+8}" y="${R(prev)+4}" fill="#ff7a5f" font-size="13" font-weight="700">${fmt(prev)} mg/h</text>`;
+ E.forEach((e,i)=>{if(i&&e.rate!==E[i-1].rate)g+=`<circle cx="${X(e.t)}" cy="${R(e.rate)}" r="3.5" fill="#ff7a5f"><title>${hhmm(e.t)} · ${e.act}</title></circle>`});
+ sv.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ sv.innerHTML=g;
+}
+const chartRO=new ResizeObserver(drawChart);chartRO.observe($('chart'));
+
+function drawNow(){
+ $('rateNow').textContent=`${fmt(S.rate)} mg/h`;
+ $('mlNow').textContent=`${mlh(S.rate)} mL/h`;
+ if(!S.last){$('clk').textContent='Not started';$('barI').style.width='0';return}
+ const m=(Date.now()-S.last)/6e4,mm=Math.floor(m),ss=Math.floor((m-mm)*60);
+ $('clk').textContent=`${mm}:${String(ss).padStart(2,'0')} since last change · started ${hhmm(S.start)}`;
+ $('barI').style.width=Math.min(m/30,1)*100+'%';
+ if(ss%15===0)drawChart();
+}
+
+$('addB').addEventListener('click',()=>{
+ const b=base();
+ let r={s:num('rS'),d:num('rD'),h:num('rH')};
+ if(S.pend&&S.pend.R.to!==undefined){const p=S.pend;S.pend=null;S.log.push({t:Date.now(),s:p.r.s,d:p.r.d,h:p.r.h,rate:S.rate,act:p.R.act+' — not applied',prev:{rate:S.rate,last:S.last,start:S.start}});drawLog()}
+ if(!r.s||!r.d){if(!S.log.length&&b)r={s:b.s,d:b.d,h:b.h};else{showRec({c:'',h:'Enter SBP and DBP.'});return}}
+ const R=assess(r);
+ S.pend={r,R};
+ showRec(R);
+ if(R.to===undefined)logIt(r,R.act||'–',S.rate);
+});
+
+function logIt(r,act,rate){
+ S.log.push({t:Date.now(),s:r.s,d:r.d,h:r.h,rate,act,prev:{rate:S.rate,last:S.last,start:S.start}});
+ ['rS','rD','rH'].forEach(i=>$(i).value='');
+ drawLog();
+}
+
+$('applyB').addEventListener('click',()=>{
+ if(!S.pend||S.pend.R.to===undefined)return;
+ const{r,R}=S.pend,now=Date.now();
+ const prev={rate:S.rate,last:S.last,start:S.start};
+ S.rate=R.to;S.last=now;if(!S.start&&R.to>0)S.start=now;
+ S.log.push({t:now,s:r.s,d:r.d,h:r.h,rate:S.rate,act:R.act,prev});
+ ['rS','rD','rH'].forEach(i=>$(i).value='');
+ S.pend=null;$('applyB').disabled=true;$('applyB').textContent='Apply step';
+ $('rec').className='rec';$('rec').innerHTML=`<div class="h">Running ${fmt(S.rate)} mg/h = ${mlh(S.rate)} mL/h</div><p>Re-check BP in 15 min.</p>`;
+ drawLog();drawNow();
+});
+
+$('undoB').addEventListener('click',()=>{
+ const e=S.log.pop();if(!e)return;
+ S.rate=e.prev.rate;S.last=e.prev.last;S.start=e.prev.start;S.pend=null;$('applyB').disabled=true;
+ drawLog();drawNow();
+});
+
+$('copyB').addEventListener('click',async()=>{
+ const b=base(),c=conc();
+ const lines=[`NICAR titration tools — ${IND[S.ind].n}`,b?`Baseline ${b.s}/${b.d} (MAP ${r1(MAP(b.s,b.d))})${b.h?`, HR ${b.h}`:''}`:'',c?`Concentration ${fmt(c)} mg/mL`:'',...S.log.map(e=>`${hhmm(e.t)}  ${e.s}/${e.d}  MAP ${r1(MAP(e.s,e.d))}  HR ${e.h??'-'}  ${fmt(e.rate)} mg/h (${mlh(e.rate)} mL/h)  ${e.act}`)].filter(Boolean).join('\n');
+ try{await navigator.clipboard.writeText(lines);$('copyB').textContent='Copied'}catch(_){$('copyB').textContent='Copy blocked'}
+ setTimeout(()=>$('copyB').textContent='Copy log',1500);
+});
+
+const resetPanel=$('resetB');
+resetPanel.addEventListener('click',()=>{
+ if(resetPanel.dataset.arm!=='1'){resetPanel.dataset.arm='1';resetPanel.textContent='Tap again to clear';setTimeout(()=>{resetPanel.dataset.arm='';resetPanel.textContent='New patient'},3000);return}
+ Object.assign(S,{rate:0,start:null,last:null,log:[],pend:null});
+ document.querySelectorAll('input').forEach(i=>{if(i.type==='checkbox')i.checked=false;else if(i.id!=='mg'&&i.id!=='ml')i.value=''});
+ resetPanel.dataset.arm='';resetPanel.textContent='New patient';
+ all();showRec({c:'',h:'Enter baseline BP, then log the first reading.'});drawLog();drawNow();
+});
+
+function all(){triage();target();pump();safety();drawNow()}
+['cPreg','cBp','cHmod','cSpike'].forEach(i=>$(i).addEventListener('change',triage));
+$('ind').addEventListener('change',e=>{S.ind=e.target.value;target();safety();drawChart()});
+$('phase').addEventListener('change',e=>{S.phase=e.target.value;target();drawChart()});
+$('floor').addEventListener('input',drawChart);
+['bS','bD','bH'].forEach(i=>$(i).addEventListener('input',()=>{target();safety();drawChart()}));
+['mg','ml'].forEach(i=>$(i).addEventListener('input',()=>{pump();drawNow()}));
+['cLiver','cEsmo','cMg','cMon'].forEach(i=>$(i).addEventListener('change',safety));
+all();drawChart();
+const tick=setInterval(drawNow,1000);
+/* PWA: service worker + install button */
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+let deferredP=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredP=e;$('instB').hidden=false});
+$('instB').addEventListener('click',async()=>{if(!deferredP)return;deferredP.prompt();try{await deferredP.userChoice}catch(_){}deferredP=null;$('instB').hidden=true});
+window.addEventListener('appinstalled',()=>{$('instB').hidden=true;deferredP=null});
+
+}
+</script>
+</body>
+</html>
