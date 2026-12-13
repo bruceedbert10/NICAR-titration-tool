@@ -2,7 +2,7 @@
   "name": "NICAR titration tools",
   "short_name": "NICAR",
   "description": "Bedside nicardipine infusion titration for hypertensive emergencies.",
-  "id": "./",
+  "id": "/NICAR-titration-tool/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

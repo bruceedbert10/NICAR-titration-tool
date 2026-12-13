@@ -1,4 +1,4 @@
-const CACHE='nicardipine-v2';
+const CACHE='nicardipine-v3';
 const CORE=['./','index.html','manifest.webmanifest'];
 const ICONS=['icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png'];
 self.addEventListener('install',e=>{
